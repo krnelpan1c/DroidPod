@@ -16,8 +16,8 @@ android {
         // Android 11: consistent media session behavior and package visibility.
         minSdk = 30
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.3"
+        versionCode = 9
+        versionName = "1.4"
     }
 
     signingConfigs {
