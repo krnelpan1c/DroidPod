@@ -15,7 +15,7 @@ import io.github.krnelpan1c.droidpod.settings.SystemStyle
 data class LcdStyle(
     /** Monochrome LCD: one ink color, flat fills, square bars, pixel font, no artwork. */
     val retro: Boolean,
-    val screen: Color,
+    val screen: Brush,
     val text: Color,
     val secondaryText: Color,
     val highlight: Brush,
@@ -23,7 +23,6 @@ data class LcdStyle(
     val status: Brush,
     val divider: Color,
     val fill: Brush,
-    val track: Color,
     val font: FontFamily,
 ) {
     val showArt: Boolean get() = !retro
@@ -38,20 +37,35 @@ private val RetroLcd = Color(0xFFC5C5BE)
 fun lcdStyle(style: SystemStyle): LcdStyle = when (style) {
     SystemStyle.Classic -> LcdStyle(
         retro = false,
-        screen = Color.White,
-        text = Color(0xFF111111),
-        secondaryText = Color(0xFF5A5F66),
-        highlight = Brush.verticalGradient(listOf(Color(0xFF6FB1F6), Color(0xFF1C6CD6))),
+        screen = Brush.linearGradient(listOf(Color.White, Color(0xFFF8F8FA), Color(0xFFEEEEF2))),
+        text = Color.Black,
+        secondaryText = Color(0xFF434D57),
+        highlight = Brush.verticalGradient(
+            0f to Color(0xFF246CA6),
+            0.055f to Color(0xFF67ACDC),
+            0.15f to Color(0xFF5099CE),
+            0.93f to Color(0xFF276DAA),
+            1f to Color(0xFF15538D),
+        ),
         highlightText = Color.White,
-        status = Brush.verticalGradient(listOf(Color(0xFFFDFDFD), Color(0xFFCDD2D8))),
-        divider = Color(0xFF9AA1A9),
-        fill = Brush.verticalGradient(listOf(Color(0xFF7DB8F7), Color(0xFF2A78DD))),
-        track = Color(0xFFE3E7EC),
+        status = Brush.verticalGradient(
+            0f to Color.White,
+            0.48f to Color(0xFFEEF3F6),
+            0.92f to Color(0xFFC7D6E1),
+            1f to Color(0xFFADBECA),
+        ),
+        divider = Color(0xFF758A9B),
+        fill = Brush.verticalGradient(
+            0f to Color(0xFF1A679E),
+            0.12f to Color(0xFF87D0FA),
+            0.52f to Color(0xFF439FDE),
+            1f to Color(0xFF1567A5),
+        ),
         font = FontFamily.SansSerif,
     )
     SystemStyle.Retro -> LcdStyle(
         retro = true,
-        screen = RetroLcd,
+        screen = SolidColor(RetroLcd),
         text = Ink,
         secondaryText = Ink,
         highlight = SolidColor(Ink),
@@ -59,7 +73,6 @@ fun lcdStyle(style: SystemStyle): LcdStyle = when (style) {
         status = SolidColor(RetroLcd),
         divider = Ink,
         fill = SolidColor(Ink),
-        track = RetroLcd,
         font = ChicagoKare,
     )
 }

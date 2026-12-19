@@ -74,7 +74,9 @@ fun NowPlayingScreen(
     }
     val position = scrubPosition ?: livePosition
 
-    Column(Modifier.fillMaxSize().padding(metrics.padding)) {
+    val inset = if (style.retro) metrics.padding else metrics.padding * 1.5f
+    Column(Modifier.fillMaxSize().padding(horizontal = inset, vertical = metrics.padding)) {
+        QueuePosition(np)
         if (style.showArt) {
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val artSize = minOf(maxHeight, maxWidth * 0.45f)
@@ -82,14 +84,12 @@ fun NowPlayingScreen(
                     Art(np, Modifier.size(artSize))
                     Spacer(Modifier.width(metrics.padding))
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                        QueuePosition(np)
                         TrackInfo(np)
                     }
                 }
             }
         } else {
             // Monochrome models had no artwork: "3 of 12" in the corner, track info centered.
-            QueuePosition(np)
             Column(
                 Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.Center,
@@ -98,8 +98,8 @@ fun NowPlayingScreen(
                 TrackInfo(np)
             }
         }
-        Spacer(Modifier.height(metrics.padding * 0.6f))
-        Box(Modifier.fillMaxWidth().height(metrics.rowHeight)) {
+        Spacer(Modifier.height(metrics.padding * if (style.retro) 0.6f else 1.25f))
+        Box(Modifier.fillMaxWidth().height(metrics.rowHeight * if (style.retro) 1f else 1.55f)) {
             if (mode == NowPlayingMode.Volume && volumeVisible) {
                 VolumeBar(volume)
             } else {
@@ -113,9 +113,11 @@ fun NowPlayingScreen(
 private fun QueuePosition(np: NowPlaying) {
     val position = np.queuePosition ?: return
     val metrics = LocalLcdMetrics.current
+    val style = LocalLcdStyle.current
     BasicText(
         "${position.number} of ${position.total}",
-        style = lcdText(metrics.smallFont, LocalLcdStyle.current.secondaryText, FontWeight.Normal),
+        style = if (style.retro) lcdText(metrics.smallFont) else lcdText(metrics.font),
+        modifier = if (style.retro) Modifier else Modifier.padding(bottom = metrics.padding),
     )
 }
 
@@ -123,16 +125,14 @@ private fun QueuePosition(np: NowPlaying) {
 private fun TrackInfo(np: NowPlaying) {
     val style = LocalLcdStyle.current
     val metrics = LocalLcdMetrics.current
-    // Without artwork the text gets the whole screen, so it's menu-sized and scrolls instead of truncating.
-    val large = !style.showArt
     BasicText(
         np.title.ifBlank { "Unknown" },
-        style = lcdText(),
+        style = lcdText(if (style.retro) metrics.font else metrics.font * 1.1f),
         maxLines = 1,
         modifier = Modifier.basicMarquee(initialDelayMillis = 1_500),
     )
-    np.artist?.let { InfoLine(it, large) }
-    np.album?.let { InfoLine(it, large) }
+    np.artist?.let { InfoLine(it, scroll = !style.showArt) }
+    np.album?.let { InfoLine(it, scroll = !style.showArt) }
     BasicText(
         np.appLabel,
         // The pixel font stays on its grid; Classic's label is a touch smaller than the info lines.
@@ -143,14 +143,13 @@ private fun TrackInfo(np: NowPlaying) {
 }
 
 @Composable
-private fun InfoLine(text: String, large: Boolean) {
-    val metrics = LocalLcdMetrics.current
+private fun InfoLine(text: String, scroll: Boolean) {
     BasicText(
         text,
-        style = lcdText(if (large) metrics.font else metrics.smallFont, LocalLcdStyle.current.text, FontWeight.Normal),
+        style = lcdText(weight = FontWeight.Medium),
         maxLines = 1,
-        overflow = if (large) TextOverflow.Clip else TextOverflow.Ellipsis,
-        modifier = if (large) Modifier.basicMarquee(initialDelayMillis = 1_500) else Modifier,
+        overflow = if (scroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+        modifier = if (scroll) Modifier.basicMarquee(initialDelayMillis = 1_500) else Modifier,
     )
 }
 
@@ -184,10 +183,9 @@ private fun Art(np: NowPlaying, modifier: Modifier) {
     }
 }
 
-/** Progress and volume bar: square in both styles, glossy in Classic and outlined in Retro. */
-private fun DrawScope.drawBar(style: LcdStyle, fraction: Float, pixel: Float, showFill: Boolean = true) {
-    drawRect(style.track)
-    if (showFill) drawRect(style.fill, size = Size(size.width * fraction, size.height))
+private fun DrawScope.drawRetroBar(style: LcdStyle, fraction: Float, pixel: Float) {
+    drawRect(style.screen)
+    drawRect(style.fill, size = Size(size.width * fraction, size.height))
     drawRect(
         style.divider,
         topLeft = Offset(pixel / 2, pixel / 2),
@@ -202,13 +200,17 @@ private fun ProgressBar(position: Long, duration: Long, scrubbing: Boolean) {
     val metrics = LocalLcdMetrics.current
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Canvas(Modifier.fillMaxWidth().height(metrics.rowHeight * 0.32f)) {
-            // In Retro the fill is the same ink as the marker, so hide it while scrubbing.
-            drawBar(style, fraction, metrics.pixel.toPx(), showFill = !(scrubbing && style.retro))
+        Canvas(Modifier.fillMaxWidth().height(metrics.rowHeight * if (style.retro) 0.32f else 0.52f)) {
+            if (style.retro) {
+                // The monochrome fill would hide the scrub marker.
+                drawRetroBar(style, if (scrubbing) 0f else fraction, metrics.pixel.toPx())
+            } else {
+                drawAquaBar(fraction, ribbed = true)
+            }
             if (scrubbing) {
                 // Diamond marker, like the original's scrubber.
                 val x = size.width * fraction
-                val h = size.height * 0.9f
+                val h = size.height * if (style.retro) 0.9f else 0.75f
                 val diamond = Path().apply {
                     moveTo(x, center.y - h)
                     lineTo(x + h * 0.7f, center.y)
@@ -219,9 +221,9 @@ private fun ProgressBar(position: Long, duration: Long, scrubbing: Boolean) {
                 drawPath(diamond, style.text)
             }
         }
-        Spacer(Modifier.height(metrics.padding * 0.3f))
+        Spacer(Modifier.height(metrics.padding * if (style.retro) 0.3f else 0.7f))
         Row(Modifier.fillMaxWidth()) {
-            val small = lcdText(metrics.smallFont * 0.9f, style.text, FontWeight.SemiBold)
+            val small = lcdText(if (style.retro) metrics.smallFont * 0.9f else metrics.font, weight = FontWeight.SemiBold)
             BasicText(PositionMath.format(position), style = small)
             Spacer(Modifier.weight(1f))
             if (duration > 0) BasicText("-" + PositionMath.format(duration - position), style = small)
@@ -238,7 +240,8 @@ private fun VolumeBar(volume: VolumeLevel) {
         Canvas(Modifier.size(glyph)) { drawSpeakerGlyph(center, size.minDimension, style.text, waves = 0) }
         Spacer(Modifier.width(metrics.padding * 0.6f))
         Canvas(Modifier.weight(1f).height(metrics.rowHeight * 0.32f)) {
-            drawBar(style, volume.fraction, metrics.pixel.toPx())
+            if (style.retro) drawRetroBar(style, volume.fraction, metrics.pixel.toPx())
+            else drawAquaBar(volume.fraction, ribbed = false)
         }
         Spacer(Modifier.width(metrics.padding * 0.6f))
         Canvas(Modifier.size(glyph)) { drawSpeakerGlyph(center, size.minDimension, style.text, waves = 2) }

@@ -38,11 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -166,6 +165,7 @@ fun Lcd(
 private fun StatusBar(title: String, playGlyph: Boolean?) {
     val style = LocalLcdStyle.current
     val metrics = LocalLcdMetrics.current
+    val iconInset = metrics.padding * 0.6f
     Box(
         Modifier
             .fillMaxWidth()
@@ -177,29 +177,31 @@ private fun StatusBar(title: String, playGlyph: Boolean?) {
             drawRect(style.divider, Offset(0f, size.height - line), Size(size.width, line))
         }
         if (playGlyph != null) {
-            // Its own canvas, so the progress bar's gradient spans the glyph rather than the bar.
-            val glyph = metrics.statusHeight * 0.45f
+            val glyph = metrics.statusHeight * if (style.retro) 0.45f else 0.52f
             Canvas(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = metrics.statusHeight * 0.6f - glyph / 2)
+                    .padding(start = if (style.retro) metrics.statusHeight * 0.6f - glyph / 2 else iconInset)
                     .size(glyph),
             ) {
+                val outline = if (style.retro) null else Color(0xFF19629B)
                 if (playGlyph) {
-                    drawPlayGlyph(center, size.minDimension, style.fill)
+                    drawPlayGlyph(center, size.minDimension, style.fill, outline)
                 } else {
-                    drawPauseGlyph(center, size.minDimension * 0.9f, style.fill)
+                    drawPauseGlyph(center, size.minDimension * 0.9f, style.fill, outline)
                 }
             }
         }
         BasicText(
             title,
-            style = lcdText(metrics.smallFont),
+            style = if (style.retro) lcdText(metrics.smallFont) else lcdText(metrics.font).copy(
+                shadow = Shadow(Color.White, Offset(0f, 1f)),
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.Center).padding(horizontal = metrics.statusHeight * 1.6f),
         )
-        Battery(Modifier.align(Alignment.CenterEnd).padding(end = metrics.padding))
+        Battery(Modifier.align(Alignment.CenterEnd).padding(end = if (style.retro) metrics.padding else iconInset))
     }
 }
 
@@ -225,7 +227,7 @@ private fun Battery(modifier: Modifier) {
         update(ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED))
         onDispose { context.unregisterReceiver(receiver) }
     }
-    val height = metrics.statusHeight * 0.48f
+    val height = metrics.statusHeight * if (style.retro) 0.48f else 0.52f
     Canvas(modifier.size(width = height * 2.1f, height = height)) {
         val nub = size.width * 0.07f
         val body = Size(size.width - nub, size.height)
@@ -246,16 +248,7 @@ private fun Battery(modifier: Modifier) {
                 )
             }
         } else {
-            val stroke = size.height * 0.1f
-            drawRoundRect(style.text, size = body, cornerRadius = CornerRadius(stroke * 1.5f), style = Stroke(stroke))
-            drawRect(style.text, Offset(body.width, size.height * 0.3f), Size(nub, size.height * 0.4f))
-            val inset = stroke * 1.6f
-            val fill = if (!charging && level < 0.2f) Color(0xFFE0402F) else Color(0xFF3BB54A)
-            drawRect(
-                Brush.verticalGradient(listOf(fill.copy(alpha = 0.75f), fill)),
-                Offset(inset, inset),
-                Size(((body.width - inset * 2) * level).coerceAtLeast(0f), size.height - inset * 2),
-            )
+            drawAquaBattery(body, level, charging)
         }
     }
 }
@@ -296,6 +289,7 @@ private fun MenuRow(item: MenuItem, highlighted: Boolean) {
     val style = LocalLcdStyle.current
     val metrics = LocalLcdMetrics.current
     val textColor = if (highlighted) style.highlightText else style.text
+    val shadow = if (highlighted && !style.retro) Shadow(Color(0x990D3A68), Offset(0f, 1f)) else null
     Row(
         Modifier
             .fillMaxWidth()
@@ -306,7 +300,7 @@ private fun MenuRow(item: MenuItem, highlighted: Boolean) {
     ) {
         BasicText(
             item.label,
-            style = lcdText(color = textColor),
+            style = lcdText(color = textColor).copy(shadow = shadow),
             maxLines = 1,
             overflow = if (highlighted) TextOverflow.Clip else TextOverflow.Ellipsis,
             modifier = Modifier
@@ -315,7 +309,12 @@ private fun MenuRow(item: MenuItem, highlighted: Boolean) {
         )
         item.value?.let {
             Spacer(Modifier.width(metrics.padding))
-            BasicText(it, style = lcdText(color = if (highlighted) textColor else style.secondaryText, weight = FontWeight.Normal), maxLines = 1)
+            BasicText(
+                it,
+                style = lcdText(color = if (highlighted) textColor else style.secondaryText, weight = FontWeight.Normal)
+                    .copy(shadow = shadow),
+                maxLines = 1,
+            )
         }
         if (item.marked || item.hasChildren) {
             Spacer(Modifier.width(metrics.padding * 0.8f))
@@ -347,9 +346,9 @@ private fun ScrollBar(top: Int, visible: Int, count: Int, modifier: Modifier) {
             drawRect(style.text, topLeft = Offset(px / 2, px / 2), size = Size(size.width - px, size.height - px), style = Stroke(px))
             drawRect(style.fill, Offset(px * 2, thumbTop + px * 2), Size(size.width - px * 4, (thumbHeight - px * 4).coerceAtLeast(px)))
         } else {
-            drawRect(style.track)
+            drawRect(aquaScrollTrack)
             drawRect(style.divider, Offset.Zero, Size(px, size.height))
-            drawRect(style.fill, Offset(px, thumbTop), Size(size.width - px, thumbHeight))
+            drawRect(aquaScrollThumb, Offset(px, thumbTop), Size(size.width - px, thumbHeight))
         }
     }
 }

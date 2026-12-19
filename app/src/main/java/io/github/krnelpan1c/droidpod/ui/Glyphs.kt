@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 fun DrawScope.drawPlayGlyph(center: Offset, size: Float, color: Color) =
     drawPlayGlyph(center, size, SolidColor(color))
 
-fun DrawScope.drawPlayGlyph(center: Offset, size: Float, brush: Brush) {
+fun DrawScope.drawPlayGlyph(center: Offset, size: Float, brush: Brush, outline: Color? = null) {
     val h = size / 2
     val path = Path().apply {
         moveTo(center.x - h * 0.75f, center.y - h)
@@ -26,13 +26,19 @@ fun DrawScope.drawPlayGlyph(center: Offset, size: Float, brush: Brush) {
         close()
     }
     drawPath(path, brush)
+    if (outline != null) drawPath(path, outline, style = Stroke(size * 0.065f, join = StrokeJoin.Round))
 }
 
-fun DrawScope.drawPauseGlyph(center: Offset, size: Float, brush: Brush) {
+fun DrawScope.drawPauseGlyph(center: Offset, size: Float, brush: Brush, outline: Color? = null) {
     val h = size / 2
     val bar = size * 0.3f
-    drawRect(brush, Offset(center.x - h * 0.8f, center.y - h), Size(bar, size))
-    drawRect(brush, Offset(center.x + h * 0.8f - bar, center.y - h), Size(bar, size))
+    fun drawBar(x: Float) {
+        val topLeft = Offset(x, center.y - h)
+        drawRect(brush, topLeft, Size(bar, size))
+        if (outline != null) drawRect(outline, topLeft, Size(bar, size), style = Stroke(size * 0.06f))
+    }
+    drawBar(center.x - h * 0.8f)
+    drawBar(center.x + h * 0.8f - bar)
 }
 
 /** ▶❚❚ as on the bottom of the wheel. */
